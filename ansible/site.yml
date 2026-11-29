@@ -1,0 +1,28 @@
+- name: Provision Kubernetes cluster and deploy app
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    cluster: capstone
+    image: devops-app:v1
+    root: "{{ playbook_dir }}/.."
+  tasks:
+    - name: List existing kind clusters
+      command: kind get clusters
+      register: clusters
+      changed_when: false
+    - name: Create kind cluster if missing
+      command: kind create cluster --name {{ cluster }}
+      when: cluster not in clusters.stdout_lines
+    - name: Build Docker image
+      command: docker build -t {{ image }} .
+      args:
+        chdir: "{{ root }}"
+    - name: Load image into cluster
+      command: kind load docker-image {{ image }} --name {{ cluster }}
+    - name: Apply Kubernetes manifests
+      command: kubectl apply -f k8s/
+      args:
+        chdir: "{{ root }}"
+    - name: Wait for rollout
+      command: kubectl rollout status deployment/devops-app --timeout=180s
